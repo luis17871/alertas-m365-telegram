@@ -628,6 +628,115 @@ def process_graph(state, send):
 # Telegram                                                                     #
 # --------------------------------------------------------------------------- #
 
+# --------------------------------------------------------------------------- #
+# Fuente 6: espejo publico del Service Health (Microsoft Graph de otro tenant)  #
+# --------------------------------------------------------------------------- #
+# Earlham College publica cada pocos minutos el Service Health de su tenant
+# (Graph Service Communications API) con los mismos IDs del Admin Center
+# (EX..., SP..., TM..., OD...). Trae incidencias que la pagina publica de
+# Microsoft no muestra. Solo cubre lo que afecta a ese tenant.
+PUBLIC_MIRROR_URL = "https://status.earlham.edu/ms/"
+
+_CARD_RE = re.compile(
+    r'<div class="card (\w+)">\s*<div class="title">(.*?)</div>(.*?)(?=<div class="card |</main>)', re.S)
+_ISSUE_RE = re.compile(
+    r"<li><strong>([A-Z]{2,4}\d{5,9})</strong>\s*—\s*(.*?)\s*<em>\((.*?)\)</em>(?:<br/><small>(.*?)</small>)?</li>",
+    re.S)
+
+
+def fetch_public_mirror():
+    """Devuelve {id: {titulo, detalle, inicio, servicios[], color}} o None si falla."""
+    try:
+        resp = requests.get(PUBLIC_MIRROR_URL, timeout=30, headers={"User-Agent": "alertas-m365"})
+        resp.raise_for_status()
+    except Exception as exc:  # noqa: BLE001
+        print(f"Espejo publico no disponible: {exc}", flush=True)
+        return None
+    cards = _CARD_RE.findall(resp.text)
+    if len(cards) < 5:  # pagina rara o cambiada: no concluir nada
+        print(f"Espejo publico: formato inesperado ({len(cards)} servicios).", flush=True)
+        return None
+    issues = {}
+    for color, title, body in cards:
+        servicio = clean(strip_html(title).lstrip("🟢🟡🔴 "))
+        for iid, titulo, inicio, detalle in _ISSUE_RE.findall(body):
+            e = issues.setdefault(iid, {"titulo": clean(strip_html(titulo)),
+                                        "detalle": clean(strip_html(detalle or "")),
+                                        "inicio": inicio.strip(), "servicios": [], "color": color})
+            if servicio not in e["servicios"]:
+                e["servicios"].append(servicio)
+            if color == "red":
+                e["color"] = "red"
+    print(f"Espejo publico: {len(cards)} servicios, {len(issues)} incidencias activas.", flush=True)
+    return issues
+
+
+def _inicio_ec(texto):
+    try:
+        dt = datetime.strptime(texto.replace(" UTC", ""), "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+        return dt.astimezone(ECUADOR).strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return texto
+
+
+def compose_mirror(iid, e, resuelta=False):
+    servicios = ", ".join(e.get("servicios", []))
+    if resuelta:
+        lines = [f"🟢 RESTABLECIDO — MICROSOFT 365 — {iid}",
+                 f"🕐 Hora Ecuador: {now_ec()} (UTC-5)",
+                 f"📋 {e.get('titulo', '')}",
+                 f"🧩 Servicio: {servicios}",
+                 "✅ La incidencia ya no figura como activa en el Service Health."]
+    else:
+        severity = "interruption" if e.get("color") == "red" else "degradation"
+        icon, sev = SEVERITY[severity]
+        lines = [f"{icon} ALERTA {sev} — MICROSOFT 365 — {STATUS_LABEL[severity]}",
+                 f"🏷 Categoría: {CATEGORY_LABEL['servicio']}",
+                 f"🕐 Hora Ecuador: {now_ec()} (UTC-5)",
+                 f"🆔 {iid} — {e['titulo']}",
+                 f"🧩 Servicio: {servicios}"]
+        if e.get("detalle") and e["detalle"] != e["titulo"]:
+            lines.append(f"📝 De qué se trata: {e['detalle'][:700]}")
+        lines.append(f"🕔 Inicio: {_inicio_ec(e['inicio'])} hora Ecuador (UTC-5)")
+        lines.append(f"🔎 Detalle en el Admin Center: Estado del servicio > buscar {iid}")
+    lines.append(f"🔗 Fuente: {PUBLIC_MIRROR_URL} (espejo publico del Service Health de Microsoft)")
+    return "\n".join(lines)
+
+
+def process_public_mirror(state, send):
+    """Alerta incidencias nuevas y avisa cuando se resuelven. Devuelve True si cambio el estado."""
+    actual = fetch_public_mirror()
+    if actual is None:
+        return False
+    previo = state.get("espejo_m365")
+    if previo is None:
+        # Primera vez: un resumen de lo activo, sin inundar el grupo.
+        if actual:
+            lineas = [f"📊 ESTADO ACTUAL — MICROSOFT 365 ({len(actual)} incidencias activas)",
+                      f"🕐 Hora Ecuador: {now_ec()} (UTC-5)"]
+            for iid, e in sorted(actual.items(), key=lambda x: x[1]["inicio"], reverse=True):
+                lineas.append(f"• {iid} — {e['titulo']} ({', '.join(e['servicios'])})")
+            lineas.append(f"🔗 Fuente: {PUBLIC_MIRROR_URL}")
+            send("\n".join(lineas)[:4000])
+        state["espejo_m365"] = actual
+        return True
+    cambio = False
+    for iid, e in sorted(actual.items(), key=lambda x: x[1]["inicio"]):
+        if iid not in previo:
+            print(f"Espejo publico: nueva incidencia {iid}, publicando.")
+            send(compose_mirror(iid, e))
+            cambio = True
+    for iid, e in previo.items():
+        if iid not in actual:
+            print(f"Espejo publico: {iid} resuelta, publicando.")
+            send(compose_mirror(iid, e, resuelta=True))
+            cambio = True
+    if cambio or actual != previo:
+        state["espejo_m365"] = actual
+        return True
+    return False
+
+
 def send_telegram(text):
     if not TELEGRAM_BOT_TOKEN:
         print("ERROR: falta el secreto TELEGRAM_BOT_TOKEN en el repositorio.", file=sys.stderr)
@@ -659,7 +768,7 @@ def main():
             f"🕐 Hora Ecuador: {now_ec()} (UTC-5)\n"
             "Mensaje de prueba del monitoreo automático (GitHub Actions). "
             "Fuentes: página oficial, RSS de Azure Status, RSS de M365 admin "
-            "center" + (" y Microsoft Graph (tenant)" if graph_enabled() else "") + ". "
+            "center, espejo publico del Service Health (IDs del Admin Center)" + (" y Microsoft Graph (tenant)" if graph_enabled() else "") + ". "
             "Las alertas reales llegan solo cuando hay una novedad, con el detalle "
             "de qué se trata y el enlace a la fuente."
         )
@@ -741,6 +850,13 @@ def main():
 
     # Fuente 4: Graph (solo si hay credenciales).
     process_graph(state, send_telegram)
+
+    # Fuente 6: espejo publico del Service Health (IDs del Admin Center).
+    try:
+        if process_public_mirror(state, send_telegram):
+            changed = True
+    except Exception as exc:  # noqa: BLE001
+        print(f"Fuente espejo publico fallida: {exc}", flush=True)
 
     # Fuente 5: deteccion de caidas por sondeo directo de endpoints.
     now_epoch2 = int(datetime.now(timezone.utc).timestamp())
