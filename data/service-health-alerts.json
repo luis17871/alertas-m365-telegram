@@ -1,1 +1,24 @@
-{"alerts": []}
+{
+  "alerts": [
+    {
+      "id": "PP1590633",
+      "service": "Power Platform",
+      "title": "Users may be experiencing degraded functionality with flow runtime scenarios",
+      "status": "investigando",
+      "started_at_utc": "2026-12-13T18:33:00Z",
+      "updated_at_utc": "2026-12-13T20:47:00Z",
+      "impact": "Funcionalidad degradada en escenarios de ejecucion de flujos (cloud flows y desktop flows).",
+      "source": "mspowerplatform@microsoft.com"
+    },
+    {
+      "id": "EX1589662",
+      "service": "Exchange Online",
+      "title": "Service Restored",
+      "status": "restablecido",
+      "started_at_utc": null,
+      "updated_at_utc": "2026-12-13T21:27:00Z",
+      "impact": "Servicio restablecido segun notificacion de Service Health recibida por correo.",
+      "source": "o365mc@microsoft.com"
+    }
+  ]
+}
