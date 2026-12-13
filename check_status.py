@@ -21,6 +21,12 @@ Fuentes (cada alerta se cataloga por CATEGORIA y SEVERIDAD):
    GRAPH_CLIENT_SECRET como secretos del repositorio. Sin esas variables, este
    bloque no se ejecuta.
 
+6) Alertas de Service Health del tenant recibidas por correo (o365mc@microsoft.com
+   / mspowerplatform@microsoft.com). Tina las lee del buzon de Luis y las sube a
+   data/service-health-alerts.json; este script publica en Telegram las que aun
+   no se hayan publicado (dedupe en state.json, clave id|estado|actualizacion).
+   (Ademas: espejo publico del Service Health y sondeo directo de endpoints.)
+
 Catalogacion:
 - Categoria: 🔧 Servicio  |  🔐 Seguridad
 - Severidad: 🔴 critica  |  🟡 media  |  🟢 restablecido  |  ℹ️ informativa
@@ -67,6 +73,7 @@ M365_RSS = [
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(BASE_DIR, "state.json")
+SERVICE_HEALTH_FILE = os.path.join(BASE_DIR, "data", "service-health-alerts.json")
 ECUADOR = ZoneInfo("America/Guayaquil")
 
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "-5566320217")
@@ -708,11 +715,118 @@ def process_graph(state, send):
 
 
 # --------------------------------------------------------------------------- #
+# Fuente 6: alertas de Service Health subidas por correo (data/*.json)         #
+# --------------------------------------------------------------------------- #
+
+# Estado declarado en el JSON -> severidad interna (icono/etiqueta existentes).
+SERVICE_HEALTH_SEVERITY = {
+    "investigando": "degradation",
+    "degradado": "degradation",
+    "interrupcion": "interruption",
+    "restablecido": "restored",
+    "informativo": "info",
+}
+SERVICE_HEALTH_LABEL = {
+    "investigando": "INVESTIGANDO",
+    "degradado": "DEGRADACIÓN DEL SERVICIO",
+    "interrupcion": "INTERRUPCIÓN DEL SERVICIO",
+    "restablecido": "RESTABLECIDO",
+    "informativo": "AVISO",
+}
+
+
+def parse_iso_ec(value):
+    """ISO 8601 UTC (p. ej. 2026-12-13T18:33:00Z) -> 'YYYY-MM-DD HH:MM' Ecuador."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(ECUADOR).strftime("%Y-%m-%d %H:%M")
+
+
+def compose_service_health(alert):
+    status = str(alert.get("status", "informativo")).lower()
+    severity = SERVICE_HEALTH_SEVERITY.get(status, "info")
+    icon, sev = SEVERITY[severity]
+    label = SERVICE_HEALTH_LABEL.get(status, "AVISO")
+    service = clean(alert.get("service", "Microsoft 365")) or "Microsoft 365"
+    if sev:
+        headline = f"{icon} ALERTA {sev} — {service.upper()} — {label}"
+    else:
+        headline = f"{icon} {label} — {service.upper()}"
+    lines = [
+        headline,
+        f"🏷 Categoría: {CATEGORY_LABEL['servicio']}",
+        f"🕐 Hora Ecuador: {now_ec()} (UTC-5)",
+    ]
+    if alert.get("id"):
+        lines.append(f"🆔 Incidente: {clean(alert['id'])}")
+    if alert.get("title"):
+        lines.append(f"📋 {clean(alert['title'])}")
+    if alert.get("impact"):
+        lines.append(f"📝 De qué se trata: {clean(alert['impact'])[:700]}")
+    started = parse_iso_ec(alert.get("started_at_utc"))
+    if started:
+        lines.append(f"🕔 Inicio: {started} hora Ecuador (UTC-5)")
+    updated = parse_iso_ec(alert.get("updated_at_utc"))
+    if updated:
+        lines.append(f"🕔 Última actualización: {updated} hora Ecuador (UTC-5)")
+    if alert.get("source"):
+        lines.append(f"✉️ Fuente: correo de Service Health ({clean(alert['source'])})")
+    lines.append("🔗 Estado oficial: https://status.cloud.microsoft/")
+    return "\n".join(lines)
+
+
+def process_service_health_alerts(state, send):
+    """Publica las alertas de data/service-health-alerts.json no publicadas.
+
+    Dedupe persistente en state["service_health_published"] con clave
+    id|status|updated_at_utc: una actualizacion nueva del mismo incidente
+    (otro estado u otra hora) se publica; la misma alerta repetida, no.
+    Devuelve True si publico algo (para guardar state.json).
+    """
+    try:
+        with open(SERVICE_HEALTH_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return False
+    except (json.JSONDecodeError, OSError) as exc:
+        print(f"service-health-alerts.json ilegible, se omite: {exc}", flush=True)
+        return False
+    alerts = data.get("alerts", []) if isinstance(data, dict) else []
+    published = state.setdefault("service_health_published", [])
+    changed = False
+    # De mas antigua a mas nueva para respetar el orden cronologico.
+    for alert in sorted(alerts, key=lambda a: str(a.get("updated_at_utc", ""))):
+        if not isinstance(alert, dict) or not alert.get("id"):
+            continue
+        key = "|".join([
+            str(alert["id"]).strip(),
+            str(alert.get("status", "")).strip().lower(),
+            str(alert.get("updated_at_utc", "")).strip(),
+        ])
+        if key in published:
+            continue
+        print(f"Service Health [correo]: alerta {key} nueva, publicando.")
+        send(compose_service_health(alert))
+        published.append(key)
+        changed = True
+    if len(published) > SEEN_MAX:
+        del published[:-SEEN_MAX]
+        changed = True
+    return changed
+
+
+# --------------------------------------------------------------------------- #
 # Telegram                                                                     #
 # --------------------------------------------------------------------------- #
 
 # --------------------------------------------------------------------------- #
-# Fuente 6: espejo publico del Service Health (Microsoft Graph de otro tenant)  #
+# Espejo publico del Service Health (Microsoft Graph de otro tenant)  #
 # --------------------------------------------------------------------------- #
 # Earlham College publica cada pocos minutos el Service Health de su tenant
 # (Graph Service Communications API) con los mismos IDs del Admin Center
@@ -945,7 +1059,7 @@ def main():
     except Exception as exc:  # noqa: BLE001
         print(f"Fuente Graph fallida: {exc}", flush=True)
 
-    # Fuente 6: espejo publico del Service Health. Solo si Graph no esta
+    # Espejo publico del Service Health. Solo si Graph no esta
     # disponible (con Graph ya se tienen las incidencias del propio tenant).
     if graph_ok:
         # Mantiene el espejo al dia en silencio, para no enviar ruido si Graph falla luego.
@@ -964,6 +1078,13 @@ def main():
     now_epoch2 = int(datetime.now(timezone.utc).timestamp())
     if process_endpoints(state, send_telegram, now_epoch2):
         changed = True
+
+    # Fuente 6: alertas de Service Health subidas por correo (JSON en el repo).
+    try:
+        if process_service_health_alerts(state, send_telegram):
+            changed = True
+    except Exception as exc:  # noqa: BLE001
+        print(f"Fuente Service Health (correo) fallida: {exc}", flush=True)
 
     if len(state["seen"]) != before:
         changed = True
