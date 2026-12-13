@@ -73,7 +73,8 @@ M365_RSS = [
 ]
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-STATE_FILE = os.path.join(BASE_DIR, "state.json")
+# STATE_FILE permite guardar el estado fuera del repo (p. ej. en Linux con systemd).
+STATE_FILE = os.environ.get("STATE_FILE") or os.path.join(BASE_DIR, "state.json")
 SERVICE_HEALTH_FILE = os.path.join(BASE_DIR, "data", "service-health-alerts.json")
 ECUADOR = ZoneInfo("America/Guayaquil")
 
