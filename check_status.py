@@ -78,6 +78,29 @@ GRAPH_TENANT_ID = os.environ.get("GRAPH_TENANT_ID", "")
 GRAPH_CLIENT_ID = os.environ.get("GRAPH_CLIENT_ID", "")
 GRAPH_CLIENT_SECRET = os.environ.get("GRAPH_CLIENT_SECRET", "")
 
+# Region de Azure de la empresa: solo se alerta lo que la afecta (o lo global).
+AZURE_REGION = os.environ.get("AZURE_REGION", "eastus2")
+_REGION_PROPIA = re.compile(r"east\s*us\s*2\b|eastus2|us\s*east\s*2\b", re.I)
+_REGION_GLOBAL = re.compile(r"\bglobal(ly)?\b|all regions|multiple regions|several regions|"
+                            r"worldwide|\bamericas\b|united states|\bus regions\b|north america", re.I)
+_REGION_CUALQUIERA = re.compile(
+    r"\b(?:east|west|central|north|south|southeast|northeast|west central|north central|"
+    r"south central|east central)\s+(?:us|europe|asia|india|japan|australia|uk|canada|brazil|"
+    r"france|germany|norway|switzerland|uae|korea|africa|china)\b|"
+    r"\b(?:brazil|canada|uk|uae|japan|korea|qatar|israel|italy|poland|spain|sweden|mexico|"
+    r"new zealand|indonesia|malaysia|chile|austria|belgium|denmark|australia|france|germany|"
+    r"switzerland|norway|south africa|india|taiwan)\s+(?:south|central|east|west|north|southeast|"
+    r"northeast|southwest)\b|\b[a-z]+(?:us|europe|asia)\d?\b(?<!status)", re.I)
+
+
+def afecta_region(texto):
+    """True si el texto afecta a East US 2, es global, o no nombra ninguna region."""
+    t = texto or ""
+    if _REGION_PROPIA.search(t) or _REGION_GLOBAL.search(t):
+        return True
+    return not _REGION_CUALQUIERA.search(t)
+
+
 ACTIVE_STATUSES = ("interruption", "degradation", "incident")
 SEEN_MAX = 300  # ids recordados para no repetir alertas de eventos (RSS/Graph)
 
@@ -449,7 +472,7 @@ def compose_feed(name, severity, category, title, summary, link, when_ec):
     return "\n".join(lines)
 
 
-def process_feed(urls, name, state, send):
+def process_feed(urls, name, state, send, filtro=None):
     parsed = fetch_feed(urls)
     if not parsed:
         return
@@ -467,6 +490,10 @@ def process_feed(urls, name, state, send):
             page_text = fetch_page_text(link)
             if len(page_text) > len(summary):
                 summary = page_text
+        if filtro and not filtro(f"{title} {summary}"):
+            print(f"{name} [feed]: fuera de la region {AZURE_REGION}, se omite: {clean(title)[:100]}")
+            seen.append(eid)
+            continue
         severity, category = classify_event(title, summary)
         when_ec = entry_time_ec(entry)
         msg = compose_feed(name, severity, category, title, summary, link, when_ec)
@@ -575,58 +602,223 @@ def process_endpoints(state, send, now_epoch):
     return changed
 
 
-def process_graph(state, send):
-    """Incidentes de servicio y avisos del Centro de mensajes del tenant.
+def _graph_get_all(url, headers):
+    items = []
+    while url:
+        r = requests.get(url, headers=headers, timeout=30)
+        r.raise_for_status()
+        d = r.json()
+        items.extend(d.get("value", []))
+        url = d.get("@odata.nextLink")
+    return items
 
-    Se activa solo si estan GRAPH_TENANT_ID/CLIENT_ID/CLIENT_SECRET. Requiere
-    permisos de aplicacion ServiceHealth.Read.All y ServiceMessage.Read.All.
+
+GRAPH_STATUS_ES = {
+    "investigating": "Investigando", "serviceDegradation": "Degradación del servicio",
+    "serviceInterruption": "Interrupción del servicio", "restoringService": "Restaurando el servicio",
+    "extendedRecovery": "Recuperación extendida", "verifyingService": "Verificando el servicio",
+    "serviceRestored": "Servicio restablecido", "postIncidentReviewPublished": "Revisión post-incidente publicada",
+    "falsePositive": "Falso positivo", "mitigated": "Mitigado", "resolved": "Resuelto",
+}
+
+
+def _graph_issue(item):
+    posts = item.get("posts") or []
+    ultimo = ""
+    if posts:
+        desc = (posts[-1].get("description") or {}).get("content", "")
+        ultimo = clean(re.sub(r"<[^>]+>", " ", desc))
+    inicio = item.get("startDateTime") or ""
+    return {"titulo": clean(item.get("title", "")), "servicio": item.get("service", ""),
+            "estado": item.get("status", ""), "tipo": item.get("classification", ""),
+            "impacto": clean(item.get("impactDescription", "")), "ultimo": ultimo[:700],
+            "inicio": inicio[:16].replace("T", " ") + " UTC" if inicio else ""}
+
+
+def compose_graph(iid, e, evento):
+    estado = GRAPH_STATUS_ES.get(e.get("estado"), e.get("estado"))
+    tipo = "Incidente" if e.get("tipo") == "incident" else "Aviso"
+    if evento == "resuelta":
+        lines = [f"🟢 RESTABLECIDO — MICROSOFT 365 (TENANT) — {iid}"]
+    else:
+        severity = ("interruption" if e.get("estado") == "serviceInterruption" or e.get("tipo") == "incident"
+                    else "degradation")
+        icon, sev = SEVERITY[severity]
+        pre = "ACTUALIZACIÓN" if evento == "cambio" else f"ALERTA {sev}"
+        lines = [f"{icon} {pre} — MICROSOFT 365 (TENANT) — {tipo.upper()}"]
+    lines += [f"🕐 Hora Ecuador: {now_ec()} (UTC-5)",
+              f"🆔 {iid} — {e.get('titulo', '')}",
+              f"🧩 Servicio: {e.get('servicio', '')} | Tipo: {tipo}"
+              + ("" if evento == "resuelta" else f" | Estado: {estado}")]
+    if evento != "resuelta":
+        if e.get("impacto"):
+            lines.append(f"📝 Impacto: {e['impacto'][:500]}")
+        if e.get("ultimo"):
+            lines.append(f"📰 Última actualización de Microsoft: {e['ultimo'][:600]}")
+        if e.get("inicio"):
+            lines.append(f"🕔 Inicio: {_inicio_ec(e['inicio'])} hora Ecuador (UTC-5)")
+    lines.append(f"🔗 https://admin.microsoft.com/#/servicehealth/:/alerts/{iid}")
+    return "\n".join(lines)
+
+
+def process_graph(state, send):
+    """Incidencias del Service Health de TU tenant (Graph).
+
+    Devuelve True si se consulto con exito (asi se omite el espejo publico).
+    Alerta incidencias nuevas, cambios de estado y resoluciones. La primera vez
+    manda un solo resumen. Requiere permiso de aplicacion ServiceHealth.Read.All.
     """
     if not graph_enabled():
-        return
+        return False
     try:
         token = graph_token()
+        headers = {"Authorization": f"Bearer {token}"}
+        items = _graph_get_all(
+            "https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/issues"
+            "?$filter=isResolved eq false", headers)
     except Exception as exc:  # noqa: BLE001
-        print(f"Graph: no se pudo obtener token: {exc}", flush=True)
-        return
-    headers = {"Authorization": f"Bearer {token}"}
-    seen = state["seen"]
-    endpoints = [
-        # (url, nombre, categoria por defecto)
-        ("https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/issues", "MICROSOFT 365 / AZURE", "servicio"),
-        ("https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/messages", "CENTRO DE MENSAJES", "seguridad"),
-    ]
-    for url, name, default_cat in endpoints:
-        try:
-            r = requests.get(url, headers=headers, timeout=30)
-            r.raise_for_status()
-            items = r.json().get("value", [])
-        except Exception as exc:  # noqa: BLE001
-            print(f"Graph {url}: {exc}", flush=True)
-            continue
-        for item in items[:30]:
-            gid = "graph:" + str(item.get("id", ""))
-            key = hashlib.sha256(gid.encode("utf-8")).hexdigest()[:16]
-            if key in seen:
-                continue
-            title = item.get("title", "")
-            body = item.get("body", {}).get("content", "") if isinstance(item.get("body"), dict) else ""
-            summary = clean(re.sub(r"<[^>]+>", " ", body))
-            status = item.get("status", "")
-            severity, category = classify_event(title + " " + status, summary)
-            if default_cat == "seguridad":
-                category = "seguridad"
-            link = item.get("webUrl", "https://admin.microsoft.com/")
-            msg = compose_feed(name, severity, category, title, summary, link, None)
-            print(f"Graph [{name}]: nuevo item {gid} ({severity}/{category})")
-            send(msg)
-            seen.append(key)
-    if len(seen) > SEEN_MAX:
-        del seen[:-SEEN_MAX]
+        print(f"Graph no disponible ({exc}); se usa el espejo publico.", flush=True)
+        return False
+    actual = {it["id"]: _graph_issue(it) for it in items if it.get("id") and not it.get("isResolved")}
+    print(f"Graph: {len(actual)} incidencias activas en el tenant.", flush=True)
+    previo = state.get("graph_issues")
+    if previo is None:
+        if actual:
+            lineas = [f"📊 ESTADO ACTUAL — MICROSOFT 365 (TENANT) — {len(actual)} incidencias activas",
+                      f"🕐 Hora Ecuador: {now_ec()} (UTC-5)"]
+            for iid, e in sorted(actual.items(), key=lambda x: x[1]["inicio"], reverse=True):
+                lineas.append(f"• {iid} — {e['titulo']} ({e['servicio']}, "
+                              f"{GRAPH_STATUS_ES.get(e['estado'], e['estado'])})")
+            send("\n".join(lineas)[:4000])
+        state["graph_issues"] = actual
+        return True
+    for iid, e in sorted(actual.items(), key=lambda x: x[1]["inicio"]):
+        if iid not in previo:
+            print(f"Graph: nueva incidencia {iid}, publicando.")
+            send(compose_graph(iid, e, "nueva"))
+        elif previo[iid].get("estado") != e["estado"]:
+            print(f"Graph: {iid} cambio de estado, publicando.")
+            send(compose_graph(iid, e, "cambio"))
+    for iid, e in previo.items():
+        if iid not in actual:
+            print(f"Graph: {iid} resuelta, publicando.")
+            send(compose_graph(iid, e, "resuelta"))
+    state["graph_issues"] = actual
+    return True
 
 
 # --------------------------------------------------------------------------- #
 # Telegram                                                                     #
 # --------------------------------------------------------------------------- #
+
+# --------------------------------------------------------------------------- #
+# Fuente 6: espejo publico del Service Health (Microsoft Graph de otro tenant)  #
+# --------------------------------------------------------------------------- #
+# Earlham College publica cada pocos minutos el Service Health de su tenant
+# (Graph Service Communications API) con los mismos IDs del Admin Center
+# (EX..., SP..., TM..., OD...). Trae incidencias que la pagina publica de
+# Microsoft no muestra. Solo cubre lo que afecta a ese tenant.
+PUBLIC_MIRROR_URL = "https://status.earlham.edu/ms/"
+
+_CARD_RE = re.compile(
+    r'<div class="card (\w+)">\s*<div class="title">(.*?)</div>(.*?)(?=<div class="card |</main>)', re.S)
+_ISSUE_RE = re.compile(
+    r"<li><strong>([A-Z]{2,4}\d{5,9})</strong>\s*—\s*(.*?)\s*<em>\((.*?)\)</em>(?:<br/><small>(.*?)</small>)?</li>",
+    re.S)
+
+
+def fetch_public_mirror():
+    """Devuelve {id: {titulo, detalle, inicio, servicios[], color}} o None si falla."""
+    try:
+        resp = requests.get(PUBLIC_MIRROR_URL, timeout=30, headers={"User-Agent": "alertas-m365"})
+        resp.raise_for_status()
+    except Exception as exc:  # noqa: BLE001
+        print(f"Espejo publico no disponible: {exc}", flush=True)
+        return None
+    cards = _CARD_RE.findall(resp.text)
+    if len(cards) < 5:  # pagina rara o cambiada: no concluir nada
+        print(f"Espejo publico: formato inesperado ({len(cards)} servicios).", flush=True)
+        return None
+    issues = {}
+    for color, title, body in cards:
+        servicio = clean(strip_html(title).lstrip("🟢🟡🔴 "))
+        for iid, titulo, inicio, detalle in _ISSUE_RE.findall(body):
+            e = issues.setdefault(iid, {"titulo": clean(strip_html(titulo)),
+                                        "detalle": clean(strip_html(detalle or "")),
+                                        "inicio": inicio.strip(), "servicios": [], "color": color})
+            if servicio not in e["servicios"]:
+                e["servicios"].append(servicio)
+            if color == "red":
+                e["color"] = "red"
+    print(f"Espejo publico: {len(cards)} servicios, {len(issues)} incidencias activas.", flush=True)
+    return issues
+
+
+def _inicio_ec(texto):
+    try:
+        dt = datetime.strptime(texto.replace(" UTC", ""), "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+        return dt.astimezone(ECUADOR).strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return texto
+
+
+def compose_mirror(iid, e, resuelta=False):
+    servicios = ", ".join(e.get("servicios", []))
+    if resuelta:
+        lines = [f"🟢 RESTABLECIDO — MICROSOFT 365 — {iid}",
+                 f"🕐 Hora Ecuador: {now_ec()} (UTC-5)",
+                 f"📋 {e.get('titulo', '')}",
+                 f"🧩 Servicio: {servicios}",
+                 "✅ La incidencia ya no figura como activa en el Service Health."]
+    else:
+        severity = "interruption" if e.get("color") == "red" else "degradation"
+        icon, sev = SEVERITY[severity]
+        lines = [f"{icon} ALERTA {sev} — MICROSOFT 365 — {STATUS_LABEL[severity]}",
+                 f"🏷 Categoría: {CATEGORY_LABEL['servicio']}",
+                 f"🕐 Hora Ecuador: {now_ec()} (UTC-5)",
+                 f"🆔 {iid} — {e['titulo']}",
+                 f"🧩 Servicio: {servicios}"]
+        if e.get("detalle") and e["detalle"] != e["titulo"]:
+            lines.append(f"📝 De qué se trata: {e['detalle'][:700]}")
+        lines.append(f"🕔 Inicio: {_inicio_ec(e['inicio'])} hora Ecuador (UTC-5)")
+        lines.append(f"🔎 Detalle en el Admin Center: Estado del servicio > buscar {iid}")
+    lines.append(f"🔗 Fuente: {PUBLIC_MIRROR_URL} (espejo publico del Service Health de Microsoft)")
+    return "\n".join(lines)
+
+
+def process_public_mirror(state, send):
+    """Alerta incidencias nuevas y avisa cuando se resuelven. Devuelve True si cambio el estado."""
+    actual = fetch_public_mirror()
+    if actual is None:
+        return False
+    previo = state.get("espejo_m365")
+    if previo is None:
+        # Primera vez: un resumen de lo activo, sin inundar el grupo.
+        if actual:
+            lineas = [f"📊 ESTADO ACTUAL — MICROSOFT 365 ({len(actual)} incidencias activas)",
+                      f"🕐 Hora Ecuador: {now_ec()} (UTC-5)"]
+            for iid, e in sorted(actual.items(), key=lambda x: x[1]["inicio"], reverse=True):
+                lineas.append(f"• {iid} — {e['titulo']} ({', '.join(e['servicios'])})")
+            lineas.append(f"🔗 Fuente: {PUBLIC_MIRROR_URL}")
+            send("\n".join(lineas)[:4000])
+        state["espejo_m365"] = actual
+        return True
+    cambio = False
+    for iid, e in sorted(actual.items(), key=lambda x: x[1]["inicio"]):
+        if iid not in previo:
+            print(f"Espejo publico: nueva incidencia {iid}, publicando.")
+            send(compose_mirror(iid, e))
+            cambio = True
+    for iid, e in previo.items():
+        if iid not in actual:
+            print(f"Espejo publico: {iid} resuelta, publicando.")
+            send(compose_mirror(iid, e, resuelta=True))
+            cambio = True
+    if cambio or actual != previo:
+        state["espejo_m365"] = actual
+        return True
+    return False
+
 
 def send_telegram(text):
     if not TELEGRAM_BOT_TOKEN:
@@ -659,7 +851,7 @@ def main():
             f"🕐 Hora Ecuador: {now_ec()} (UTC-5)\n"
             "Mensaje de prueba del monitoreo automático (GitHub Actions). "
             "Fuentes: página oficial, RSS de Azure Status, RSS de M365 admin "
-            "center" + (" y Microsoft Graph (tenant)" if graph_enabled() else "") + ". "
+            "center, espejo publico del Service Health (IDs del Admin Center)" + (" y Microsoft Graph (tenant)" if graph_enabled() else "") + ". "
             "Las alertas reales llegan solo cuando hay una novedad, con el detalle "
             "de qué se trata y el enlace a la fuente."
         )
@@ -705,6 +897,10 @@ def main():
         now_epoch = int(datetime.now(timezone.utc).timestamp())
         for service in ("m365", "azure"):
             info = parse_service(body, service)
+            if (service == "azure" and info["status"] in ACTIVE_STATUSES
+                    and not afecta_region(f"{info.get('title', '')} {info.get('excerpt', '')}")):
+                print(f"azure: incidente fuera de la region {AZURE_REGION}, se ignora.")
+                info["status"] = "ok"
             prev = state.get(service, {})
             action, effective, reminder = decide(info, prev, now_epoch)
             if action == "base":
@@ -736,11 +932,33 @@ def main():
     before = len(state["seen"])
 
     # Fuentes 2 y 3: feeds RSS.
-    process_feed(AZURE_RSS, "MICROSOFT AZURE", state, send_telegram)
+    process_feed(AZURE_RSS, "MICROSOFT AZURE", state, send_telegram, filtro=afecta_region)
     process_feed(M365_RSS, "MICROSOFT 365", state, send_telegram)
 
     # Fuente 4: Graph (solo si hay credenciales).
-    process_graph(state, send_telegram)
+    graph_ok = False
+    try:
+        prev_graph = json.dumps(state.get("graph_issues"), sort_keys=True)
+        graph_ok = process_graph(state, send_telegram)
+        if json.dumps(state.get("graph_issues"), sort_keys=True) != prev_graph:
+            changed = True
+    except Exception as exc:  # noqa: BLE001
+        print(f"Fuente Graph fallida: {exc}", flush=True)
+
+    # Fuente 6: espejo publico del Service Health. Solo si Graph no esta
+    # disponible (con Graph ya se tienen las incidencias del propio tenant).
+    if graph_ok:
+        # Mantiene el espejo al dia en silencio, para no enviar ruido si Graph falla luego.
+        espejo = fetch_public_mirror()
+        if espejo is not None and espejo != state.get("espejo_m365"):
+            state["espejo_m365"] = espejo
+            changed = True
+    else:
+        try:
+            if process_public_mirror(state, send_telegram):
+                changed = True
+        except Exception as exc:  # noqa: BLE001
+            print(f"Fuente espejo publico fallida: {exc}", flush=True)
 
     # Fuente 5: deteccion de caidas por sondeo directo de endpoints.
     now_epoch2 = int(datetime.now(timezone.utc).timestamp())

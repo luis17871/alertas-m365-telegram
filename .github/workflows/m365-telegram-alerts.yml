@@ -1,8 +1,13 @@
 name: Alertas Microsoft 365 y Azure a Telegram
 
+# GitHub no respeta el cron cada 15 min (en la practica corria cada 8-24 h).
+# Solucion: cada ejecucion queda vigilando ~55 min (revisa cada 5 min) y al
+# terminar se relanza sola con workflow_dispatch. El cron queda solo como
+# respaldo para reiniciar la cadena si alguna vez se corta.
+
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
       test_post:
@@ -14,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: m365-alerts
@@ -22,11 +28,14 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 70
+    env:
+      INTERVALO_SEG: '300'      # cada cuanto revisa (5 min)
+      DURACION_SEG: '3300'      # cuanto vigila cada ejecucion (55 min)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -35,7 +44,7 @@ jobs:
           pip install playwright requests feedparser
           playwright install chromium --with-deps
 
-      - name: Revisar estado y alertar
+      - name: Vigilar estado y alertar
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: '-5566320217'
@@ -47,14 +56,40 @@ jobs:
           GRAPH_TENANT_ID: ${{ secrets.GRAPH_TENANT_ID }}
           GRAPH_CLIENT_ID: ${{ secrets.GRAPH_CLIENT_ID }}
           GRAPH_CLIENT_SECRET: ${{ secrets.GRAPH_CLIENT_SECRET }}
-        run: python check_status.py
-
-      - name: Guardar estado
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add state.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Actualizar estado de alertas M365/Azure"
-            git push
+
+          guardar() {
+            git add state.json
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Actualizar estado de alertas M365/Azure"
+              git pull -q --rebase origin "${GITHUB_REF_NAME}" || git rebase --abort
+              git push -q || echo "No se pudo guardar state.json (se reintenta en la siguiente vuelta)"
+            fi
+          }
+
+          # Prueba manual: una sola pasada.
+          if [ "${TEST_POST}" = "true" ]; then
+            python check_status.py
+            guardar
+            exit 0
           fi
+
+          fin=$(( $(date +%s) + DURACION_SEG ))
+          vuelta=1
+          while :; do
+            echo "::group::Revision ${vuelta} - $(TZ=America/Guayaquil date '+%Y-%m-%d %H:%M')"
+            python check_status.py || echo "Revision ${vuelta} fallo; se reintenta en la siguiente."
+            guardar
+            echo "::endgroup::"
+            [ $(( $(date +%s) + INTERVALO_SEG )) -ge "$fin" ] && break
+            sleep "$INTERVALO_SEG"
+            vuelta=$(( vuelta + 1 ))
+          done
+
+      - name: Relanzar la vigilancia
+        if: ${{ always() && inputs.test_post != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run m365-telegram-alerts.yml --ref "${GITHUB_REF_NAME}" -R "${GITHUB_REPOSITORY}"
