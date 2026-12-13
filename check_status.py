@@ -78,6 +78,29 @@ GRAPH_TENANT_ID = os.environ.get("GRAPH_TENANT_ID", "")
 GRAPH_CLIENT_ID = os.environ.get("GRAPH_CLIENT_ID", "")
 GRAPH_CLIENT_SECRET = os.environ.get("GRAPH_CLIENT_SECRET", "")
 
+# Region de Azure de la empresa: solo se alerta lo que la afecta (o lo global).
+AZURE_REGION = os.environ.get("AZURE_REGION", "eastus2")
+_REGION_PROPIA = re.compile(r"east\s*us\s*2\b|eastus2|us\s*east\s*2\b", re.I)
+_REGION_GLOBAL = re.compile(r"\bglobal(ly)?\b|all regions|multiple regions|several regions|"
+                            r"worldwide|\bamericas\b|united states|\bus regions\b|north america", re.I)
+_REGION_CUALQUIERA = re.compile(
+    r"\b(?:east|west|central|north|south|southeast|northeast|west central|north central|"
+    r"south central|east central)\s+(?:us|europe|asia|india|japan|australia|uk|canada|brazil|"
+    r"france|germany|norway|switzerland|uae|korea|africa|china)\b|"
+    r"\b(?:brazil|canada|uk|uae|japan|korea|qatar|israel|italy|poland|spain|sweden|mexico|"
+    r"new zealand|indonesia|malaysia|chile|austria|belgium|denmark|australia|france|germany|"
+    r"switzerland|norway|south africa|india|taiwan)\s+(?:south|central|east|west|north|southeast|"
+    r"northeast|southwest)\b|\b[a-z]+(?:us|europe|asia)\d?\b(?<!status)", re.I)
+
+
+def afecta_region(texto):
+    """True si el texto afecta a East US 2, es global, o no nombra ninguna region."""
+    t = texto or ""
+    if _REGION_PROPIA.search(t) or _REGION_GLOBAL.search(t):
+        return True
+    return not _REGION_CUALQUIERA.search(t)
+
+
 ACTIVE_STATUSES = ("interruption", "degradation", "incident")
 SEEN_MAX = 300  # ids recordados para no repetir alertas de eventos (RSS/Graph)
 
@@ -449,7 +472,7 @@ def compose_feed(name, severity, category, title, summary, link, when_ec):
     return "\n".join(lines)
 
 
-def process_feed(urls, name, state, send):
+def process_feed(urls, name, state, send, filtro=None):
     parsed = fetch_feed(urls)
     if not parsed:
         return
@@ -467,6 +490,10 @@ def process_feed(urls, name, state, send):
             page_text = fetch_page_text(link)
             if len(page_text) > len(summary):
                 summary = page_text
+        if filtro and not filtro(f"{title} {summary}"):
+            print(f"{name} [feed]: fuera de la region {AZURE_REGION}, se omite: {clean(title)[:100]}")
+            seen.append(eid)
+            continue
         severity, category = classify_event(title, summary)
         when_ec = entry_time_ec(entry)
         msg = compose_feed(name, severity, category, title, summary, link, when_ec)
@@ -814,6 +841,10 @@ def main():
         now_epoch = int(datetime.now(timezone.utc).timestamp())
         for service in ("m365", "azure"):
             info = parse_service(body, service)
+            if (service == "azure" and info["status"] in ACTIVE_STATUSES
+                    and not afecta_region(f"{info.get('title', '')} {info.get('excerpt', '')}")):
+                print(f"azure: incidente fuera de la region {AZURE_REGION}, se ignora.")
+                info["status"] = "ok"
             prev = state.get(service, {})
             action, effective, reminder = decide(info, prev, now_epoch)
             if action == "base":
@@ -845,7 +876,7 @@ def main():
     before = len(state["seen"])
 
     # Fuentes 2 y 3: feeds RSS.
-    process_feed(AZURE_RSS, "MICROSOFT AZURE", state, send_telegram)
+    process_feed(AZURE_RSS, "MICROSOFT AZURE", state, send_telegram, filtro=afecta_region)
     process_feed(M365_RSS, "MICROSOFT 365", state, send_telegram)
 
     # Fuente 4: Graph (solo si hay credenciales).
