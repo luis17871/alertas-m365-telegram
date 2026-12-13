@@ -47,6 +47,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -789,6 +790,20 @@ def process_service_health_alerts(state, send):
     (otro estado u otra hora) se publica; la misma alerta repetida, no.
     Devuelve True si publico algo (para guardar state.json).
     """
+    # La ejecucion de Actions vigila ~55 min con un solo checkout: sin esto,
+    # una alerta subida al JSON durante esa ventana no se veria hasta la
+    # siguiente ejecucion. Se intenta actualizar el repo local; cualquier
+    # error (sin red, sin git, no fast-forward) se silencia y se sigue con
+    # el archivo local.
+    try:
+        subprocess.run(
+            ["git", "pull", "--ff-only", "--quiet"],
+            cwd=BASE_DIR, timeout=30,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except Exception:  # noqa: BLE001
+        pass
     try:
         with open(SERVICE_HEALTH_FILE, "r", encoding="utf-8") as fh:
             data = json.load(fh)
