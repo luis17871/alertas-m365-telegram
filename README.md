@@ -29,8 +29,48 @@ GitHub Actions.
    > Downdetector se descartó por no ser confiable (sin API pública, protegido
    > por Cloudflare). La detección por sondeo cumple el mismo objetivo.
 
+6. **Alertas de Service Health por correo** — las notificaciones que Microsoft
+   envía al buzón de Luis (`o365mc@microsoft.com` / `mspowerplatform@microsoft.com`,
+   incluido Power Platform) las lee Tina y las sube a
+   `data/service-health-alerts.json`. El workflow se dispara con ese push
+   (además del schedule de 15 min) y publica en Telegram solo las alertas no
+   publicadas. Dedupe persistente en `state.json`
+   (`service_health_published`, clave `id|status|updated_at_utc`): una
+   actualización nueva del mismo incidente se publica; la misma alerta
+   repetida, no.
+
 Las fuentes de eventos (RSS/Graph) **deduplican por id**: cada incidente se
 alerta una sola vez.
+
+## Contrato: `data/service-health-alerts.json`
+
+Tina agrega cada alerta nueva al arreglo `alerts` (no borra las anteriores;
+el dedupe evita republicar). Formato de cada alerta:
+
+```json
+{
+  "alerts": [
+    {
+      "id": "PP1590633",
+      "service": "Power Platform",
+      "title": "Users may be experiencing degraded functionality with flow runtime scenarios",
+      "status": "investigando",
+      "started_at_utc": "2026-12-13T18:33:00Z",
+      "updated_at_utc": "2026-12-13T20:47:00Z",
+      "impact": "Funcionalidad degradada en escenarios de ejecución de flujos (cloud flows y desktop flows).",
+      "source": "mspowerplatform@microsoft.com"
+    }
+  ]
+}
+```
+
+- `status`: `investigando` | `degradado` (🟡 media) · `interrupcion` (🔴 crítica)
+  · `restablecido` (🟢) · `informativo` (ℹ️).
+- `started_at_utc` / `updated_at_utc`: ISO 8601 en UTC (`...Z`); el script los
+  convierte a hora de Ecuador. `started_at_utc` puede ser `null` si el correo
+  no lo trae.
+- `source`: remitente del correo (`o365mc@microsoft.com` o
+  `mspowerplatform@microsoft.com`).
 
 ## Catalogación
 
