@@ -67,7 +67,9 @@
     "MO1591178|informativo|2026-12-14T08:42:44Z",
     "MO1588495|degradado|2026-12-14T08:59:49Z",
     "TM1591302|degradado|2026-12-14T09:12:10Z",
-    "MO1590653|restablecido|2026-12-14T09:42:13Z"
+    "MO1590653|restablecido|2026-12-14T09:42:13Z",
+    "MO1591835|degradado|2026-12-14T13:52:00Z",
+    "IT1591859|degradado|2026-12-14T13:52:05Z"
   ],
-  "last_check_epoch": 1797273103
+  "last_check_epoch": 1797274613
 }
