@@ -24,7 +24,8 @@
   },
   "seen": [
     "5304e103baa2718c",
-    "77d61c754fa11aed"
+    "77d61c754fa11aed",
+    "16b0e29f7b6d9c0a"
   ],
   "endpoints": {
     "Entra ID / Login": {
@@ -48,7 +49,20 @@
   },
   "espejo_m365": {},
   "service_health_published": [
-    "EX1589662|restablecido|2026-12-13T21:27:00Z"
+    "EX1589662|restablecido|2026-12-13T21:27:00Z",
+    "MO1590653|degradado|2026-12-13T23:20:11Z",
+    "DV1590630|interrupcion|2026-12-13T23:38:58Z",
+    "DV1590630|degradado|2026-12-14T02:09:23Z",
+    "PP1590633|restablecido|2026-12-14T03:11:02Z",
+    "EX1591002|informativo|2026-12-14T04:12:16Z",
+    "DV1590630|restablecido|2026-12-14T04:20:58Z",
+    "MO1591178|degradado|2026-12-14T06:31:33Z",
+    "CW1591177|degradado|2026-12-14T06:41:29Z",
+    "TM1591266|degradado|2026-12-14T08:23:33Z",
+    "MO1591178|informativo|2026-12-14T08:42:44Z",
+    "MO1588495|degradado|2026-12-14T08:59:49Z",
+    "TM1591302|degradado|2026-12-14T09:12:10Z",
+    "MO1590653|restablecido|2026-12-14T09:42:13Z"
   ],
-  "last_check_epoch": 1797257718
+  "last_check_epoch": 1797259229
 }
