@@ -139,6 +139,26 @@
       "status": "restablecido",
       "title": "Fallos o retrasos en funciones de varios servicios de Microsoft 365",
       "updated_at_utc": "2026-12-14T09:42:13Z"
+    },
+    {
+      "id": "MO1591835",
+      "impact": "Algunos usuarios, en su mayoría en Europa, no pueden acceder al centro de administración de Microsoft 365 ni a SharePoint Online; sincronización y acceso a documentos degradados.",
+      "service": "Microsoft 365 suite",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "Some users may be unable to access the Microsoft 365 admin center or SharePoint Online",
+      "updated_at_utc": "2026-12-14T13:52:00Z"
+    },
+    {
+      "id": "IT1591859",
+      "impact": "Retrasos en la recepción de políticas en dispositivos Intune (Endpoint Privilege Management, inventario y Microsoft Defender for Endpoint).",
+      "service": "Microsoft Intune",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "Some users may encounter delays receiving policies on their Microsoft Intune devices",
+      "updated_at_utc": "2026-12-14T13:52:05Z"
     }
   ]
 }
