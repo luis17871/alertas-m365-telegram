@@ -19,15 +19,16 @@
     "status": "degradation",
     "title": "",
     "next_update_ec": null,
-    "details_hash": "5faed4fc24dfcfece12e35a5138f8bd3b53e296e7a1d7b8d97ba52df7515095c",
-    "excerpt": "Microsoft 365 (Business or Enterprise). See below for more information. Microsoft 365 (Business or Enterprise) Service degradation  Some users may be unable to access multiple Microsoft 365 services Hide details Last updated: Monday, December 14, 2026 at 2:58:26 PM UTC Information about this issue is posted on this page because Microsoft 365 administrators may be unable to access the admin center to get Service health information. RSS",
+    "details_hash": "1759f96d82016ce55c1982807d11f218fb01118a5daf10333eca2882891e8d57",
+    "excerpt": "Microsoft 365 (Business or Enterprise). See below for more information. Microsoft 365 (Business or Enterprise) Service degradation  Some users may be unable to access multiple Microsoft 365 services Hide details Last updated: Monday, December 14, 2026 at 3:15:33 PM UTC Information about this issue is posted on this page because Microsoft 365 administrators may be unable to access the admin center to get Service health information. RSS",
     "last_alert_epoch": 1797260797
   },
   "seen": [
     "5304e103baa2718c",
     "77d61c754fa11aed",
     "16b0e29f7b6d9c0a",
-    "cf4e5091afa1da80"
+    "cf4e5091afa1da80",
+    "796aec93ed6cd2d2"
   ],
   "endpoints": {
     "Entra ID / Login": {
@@ -66,5 +67,5 @@
     "TM1591302|degradado|2026-12-14T09:12:10Z",
     "MO1590653|restablecido|2026-12-14T09:42:13Z"
   ],
-  "last_check_epoch": 1797260788
+  "last_check_epoch": 1797262303
 }
