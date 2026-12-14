@@ -1,15 +1,15 @@
 {
   "azure": {
     "incident_ids": "",
-    "last_update_ec": null,
+    "last_update_ec": "10:31",
     "last_update_text": "",
     "last_update_utc": null,
     "status": "degradation",
     "title": "",
     "next_update_ec": null,
-    "details_hash": "75245e4b2646a200b7d98ad29906c840d93d667e3a64191436018447340753c4",
-    "excerpt": "Microsoft Azure. See below for more information. Microsoft 365 (Business or Enterprise) Check status in the admin center RSS Microsoft Azure Service degradation Last updated: Monday, December 14, 2026 at 2:40:06 AM UTC To see detailed service health information, go to Azure Status Page. RSS",
-    "last_alert_epoch": 1797218166
+    "details_hash": "c418c0bbd722c73cf054e0910ee00d66823c446f5d77a0e90cee39b94b76b6d8",
+    "excerpt": "Microsoft Azure. See below for more information. Microsoft 365 (Business or Enterprise) Check status in the admin center RSS Microsoft Azure Service degradation Last updated: Monday, December 14, 2026 at 4:15:31 AM UTC To see detailed service health information, go to Azure Status Page. RSS",
+    "last_alert_epoch": 1797221906
   },
   "m365": {
     "incident_ids": "EX1550543 / MO1550821",
