@@ -9,7 +9,7 @@
     "next_update_ec": null,
     "details_hash": "a856809c7c228a9ab62c061e9362d4e89c7541bed14f7b10058c6ae7c70971ce",
     "excerpt": "Microsoft Azure. See below for more information. Microsoft 365 (Business or Enterprise) Check status in the admin center RSS Microsoft Azure Service degradation Last updated: Monday, December 14, 2026 at 12:50:05 AM UTC To see detailed service health information, go to Azure Status Page. RSS",
-    "last_alert_epoch": 1797206934
+    "last_alert_epoch": 1797210685
   },
   "m365": {
     "incident_ids": "EX1550543 / MO1550821",
