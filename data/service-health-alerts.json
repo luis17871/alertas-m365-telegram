@@ -9,6 +9,136 @@
       "updated_at_utc": "2026-12-13T21:27:00Z",
       "impact": "Servicio restablecido segun notificacion de Service Health recibida por correo.",
       "source": "o365mc@microsoft.com"
+    },
+    {
+      "id": "MO1590653",
+      "impact": "Los usuarios podían ver fallos o retrasos en varios servicios de Microsoft 365, entre ellos Viva Engage, Fabric y Power BI, SharePoint Online y OneDrive, Intune, Defender y Purview, por una sección de la infraestructura de almacenamiento de Azure por debajo de los umbrales de rendimiento.",
+      "service": "Microsoft 365 suite",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": "2026-12-13T18:30:00Z",
+      "status": "degradado",
+      "title": "Fallos o retrasos en funciones de varios servicios de Microsoft 365",
+      "updated_at_utc": "2026-12-13T23:20:11Z"
+    },
+    {
+      "id": "DV1590630",
+      "impact": "Los usuarios no podían acceder a su entorno en Dynamics 365, Finance and Operations y Dataverse, con posible impacto en integraciones y dependencias de estos servicios.",
+      "service": "Microsoft Dataverse",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "interrupcion",
+      "title": "Sin acceso al entorno en Dynamics 365, Finance and Operations y Dataverse",
+      "updated_at_utc": "2026-12-13T23:38:58Z"
+    },
+    {
+      "id": "DV1590630",
+      "impact": "Microsoft estaba aplicando un script de mitigación sobre la infraestructura de almacenamiento afectada y monitoreaba la recuperación del acceso al entorno.",
+      "service": "Microsoft Dataverse",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "Sin acceso al entorno en Dynamics 365, Finance and Operations y Dataverse",
+      "updated_at_utc": "2026-12-14T02:09:23Z"
+    },
+    {
+      "id": "PP1590633",
+      "impact": "El script de mitigación se aplicó correctamente y los diagnósticos confirmaron que el impacto en los flujos, incluidos los de escritorio, quedó remediado. Se publicará un informe posterior al incidente en cinco días laborables.",
+      "service": "Power Platform",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "restablecido",
+      "title": "Funcionalidad degradada en escenarios de ejecución de flujos",
+      "updated_at_utc": "2026-12-14T03:11:02Z"
+    },
+    {
+      "id": "EX1591002",
+      "impact": "Microsoft clasificó el evento como falso positivo y seguía revisando la telemetría y los registros del servicio para determinar los próximos pasos.",
+      "service": "Exchange Online",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "informativo",
+      "title": "Errores o fallos al acceder al buzón por cualquier método de conexión",
+      "updated_at_utc": "2026-12-14T04:12:16Z"
+    },
+    {
+      "id": "DV1590630",
+      "impact": "El script de mitigación se aplicó correctamente y los diagnósticos confirmaron que el impacto quedó remediado. Se publicará un informe posterior al incidente en cinco días laborables.",
+      "service": "Microsoft Dataverse",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "restablecido",
+      "title": "Sin acceso al entorno en Dynamics 365, Finance and Operations y Dataverse",
+      "updated_at_utc": "2026-12-14T04:20:58Z"
+    },
+    {
+      "id": "MO1591178",
+      "impact": "A los usuarios se les pedía iniciar sesión cada vez que reiniciaban las aplicaciones de Microsoft Office; tras iniciar sesión el servicio funcionaba con normalidad. Microsoft identificó un error de código de una actualización reciente y validaba la corrección.",
+      "service": "Microsoft 365 suite",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "Solicitud de inicio de sesión cada vez que se reinician las aplicaciones de Office",
+      "updated_at_utc": "2026-12-14T06:31:33Z"
+    },
+    {
+      "id": "CW1591177",
+      "impact": "Los usuarios no podían generar imágenes con Copilot Chat y recibían un error. Microsoft desplegó una corrección y monitoreaba su avance.",
+      "service": "Microsoft 365 Copilot Chat",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "No se pueden generar imágenes con Copilot Chat",
+      "updated_at_utc": "2026-12-14T06:41:29Z"
+    },
+    {
+      "id": "TM1591266",
+      "impact": "Ningún usuario podía iniciar ni usar PowerPoint Live durante las reuniones de Microsoft Teams; como alternativa, se podía compartir la pantalla.",
+      "service": "Microsoft Teams",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "No se puede iniciar ni usar PowerPoint Live en reuniones de Teams",
+      "updated_at_utc": "2026-12-14T08:23:33Z"
+    },
+    {
+      "id": "MO1591178",
+      "impact": "Microsoft determinó que este evento es un duplicado de MO1588495; las actualizaciones continúan en ese incidente.",
+      "service": "Microsoft 365 suite",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "informativo",
+      "title": "Solicitud de inicio de sesión al reiniciar las aplicaciones de Office",
+      "updated_at_utc": "2026-12-14T08:42:44Z"
+    },
+    {
+      "id": "MO1588495",
+      "impact": "A los usuarios de Windows, incluidos los de Outlook 2024, se les pedía iniciar sesión tras cada reinicio de las aplicaciones de Microsoft Office. Microsoft validaba la corrección del error de código antes de desplegarla.",
+      "service": "Microsoft 365 suite",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": null,
+      "status": "degradado",
+      "title": "Solicitud periódica de inicio de sesión al reiniciar las aplicaciones de Office",
+      "updated_at_utc": "2026-12-14T08:59:49Z"
+    },
+    {
+      "id": "TM1591302",
+      "impact": "Algunos usuarios no podían usar de forma intermitente las API de exportación de Teams, con errores HTTP 502, 503 o 504, incluidos los extremos de mensajes y del historial de interacciones de Microsoft 365 Copilot.",
+      "service": "Microsoft Teams",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": "2026-12-13T08:30:00Z",
+      "status": "degradado",
+      "title": "Uso intermitente de las API de exportación de Teams no disponible",
+      "updated_at_utc": "2026-12-14T09:12:10Z"
+    },
+    {
+      "id": "MO1590653",
+      "impact": "Microsoft confirmó que la mitigación fue exitosa y que la funcionalidad de todos los servicios de Microsoft 365 previamente afectados quedó restablecida. Fin del impacto: 14/12/2026 06:30 UTC.",
+      "service": "Microsoft 365 suite",
+      "source": "o365mc@microsoft.com",
+      "started_at_utc": "2026-12-13T18:30:00Z",
+      "status": "restablecido",
+      "title": "Fallos o retrasos en funciones de varios servicios de Microsoft 365",
+      "updated_at_utc": "2026-12-14T09:42:13Z"
     }
   ]
 }
