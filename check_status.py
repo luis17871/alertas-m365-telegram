@@ -82,6 +82,11 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "-5566320217")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TEST_POST = os.environ.get("TEST_POST", "false").lower() == "true"
 RECORDAR_MIN = int(os.environ.get("RECORDAR_MIN", "60"))
+# Revision real cada ~30 min (pedido de Luis, 14/12/2026): el workflow de
+# Actions despierta el script cada 5 min, pero las vueltas intermedias se
+# omiten sin revisar nada. El margen de 25 min absorbe lo que tarda cada
+# revision para que la siguiente caiga cerca de los 30 min, no a los 35.
+REVISION_MIN_GAP_SEG = int(os.environ.get("REVISION_MIN_GAP_SEG", str(25 * 60)))
 
 GRAPH_TENANT_ID = os.environ.get("GRAPH_TENANT_ID", "")
 GRAPH_CLIENT_ID = os.environ.get("GRAPH_CLIENT_ID", "")
@@ -983,6 +988,15 @@ def send_telegram(text):
 # Main                                                                         #
 # --------------------------------------------------------------------------- #
 
+def revision_debida(state, now_epoch):
+    """True si ya toca revisar: pasaron ~30 min desde la ultima revision."""
+    try:
+        last = int(state.get("last_check_epoch") or 0)
+    except (TypeError, ValueError):
+        last = 0
+    return now_epoch - last >= REVISION_MIN_GAP_SEG
+
+
 def main():
     state = load_state()
 
@@ -1030,7 +1044,12 @@ def main():
         print("Prueba enviada. state.json no se modificó.")
         return 0
 
-    changed = False
+    now_epoch0 = int(datetime.now(timezone.utc).timestamp())
+    if not revision_debida(state, now_epoch0):
+        print("Revision omitida: aun no pasan ~30 min desde la anterior.")
+        return 0
+    state["last_check_epoch"] = now_epoch0
+    changed = True
 
     # Fuente 1: pagina oficial (maquina de estados). No es fatal si falla.
     try:
