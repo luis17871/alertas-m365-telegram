@@ -791,28 +791,39 @@ def process_service_health_alerts(state, send):
     (otro estado u otra hora) se publica; la misma alerta repetida, no.
     Devuelve True si publico algo (para guardar state.json).
     """
-    # La ejecucion de Actions vigila ~55 min con un solo checkout: sin esto,
-    # una alerta subida al JSON durante esa ventana no se veria hasta la
-    # siguiente ejecucion. Se intenta actualizar el repo local; cualquier
-    # error (sin red, sin git, no fast-forward) se silencia y se sigue con
-    # el archivo local.
+    # La ejecucion de Actions vigila ~55 min con un solo checkout en HEAD
+    # desprendido (detached HEAD): ahi "git pull" no funciona y una alerta
+    # subida al JSON durante esa ventana no se veria hasta la siguiente
+    # ejecucion. Por eso se trae la rama main del remoto y se lee el JSON
+    # directo de origin/main, sin tocar el checkout. Cualquier error (sin
+    # red, sin git, sin remoto) se silencia y se sigue con el archivo local.
+    data = None
     try:
         subprocess.run(
-            ["git", "pull", "--ff-only", "--quiet"],
+            ["git", "fetch", "--quiet", "origin", "main"],
             cwd=BASE_DIR, timeout=30,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             check=False,
         )
+        shown = subprocess.run(
+            ["git", "show", "origin/main:data/service-health-alerts.json"],
+            cwd=BASE_DIR, timeout=30,
+            capture_output=True, text=True,
+            check=False,
+        )
+        if shown.returncode == 0 and shown.stdout.strip():
+            data = json.loads(shown.stdout)
     except Exception:  # noqa: BLE001
-        pass
-    try:
-        with open(SERVICE_HEALTH_FILE, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except FileNotFoundError:
-        return False
-    except (json.JSONDecodeError, OSError) as exc:
-        print(f"service-health-alerts.json ilegible, se omite: {exc}", flush=True)
-        return False
+        data = None
+    if data is None:
+        try:
+            with open(SERVICE_HEALTH_FILE, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except FileNotFoundError:
+            return False
+        except (json.JSONDecodeError, OSError) as exc:
+            print(f"service-health-alerts.json ilegible, se omite: {exc}", flush=True)
+            return False
     alerts = data.get("alerts", []) if isinstance(data, dict) else []
     published = state.setdefault("service_health_published", [])
     changed = False
