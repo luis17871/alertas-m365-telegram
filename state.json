@@ -16,12 +16,12 @@
     "last_update_ec": null,
     "last_update_text": "Sustained service recovery across the affected environments; monitoring continues and the delayed-mail queue is draining.",
     "last_update_utc": "2026-11-13T22:00:36Z",
-    "status": "degradation",
+    "status": "ok",
     "title": "",
     "next_update_ec": null,
-    "details_hash": "263e9b0ba73ca663d1332e6af0a9d4e62cbe345005f2547c916084fc411bb1bd",
-    "excerpt": "Microsoft 365 (Business or Enterprise). See below for more information. Microsoft 365 (Business or Enterprise) Service degradation  Some users may be unable to access multiple Microsoft 365 services Hide details Last updated: Monday, December 14, 2026 at 4:42:14 PM UTC Information about this issue is posted on this page because Microsoft 365 administrators may be unable to access the admin center to get Service health information. RSS",
-    "last_alert_epoch": 1797265382
+    "details_hash": "e503532440eb31737df6ecc2837c925c9a8fb6a8b0bf89e6202fc42622a1633e",
+    "excerpt": "Microsoft 365 (Business or Enterprise) Check status in the admin center RSS",
+    "last_alert_epoch": 1797270022
   },
   "seen": [
     "5304e103baa2718c",
@@ -29,7 +29,8 @@
     "16b0e29f7b6d9c0a",
     "cf4e5091afa1da80",
     "796aec93ed6cd2d2",
-    "51e0ec2e03d25044"
+    "51e0ec2e03d25044",
+    "dab4627f6e997747"
   ],
   "endpoints": {
     "Entra ID / Login": {
@@ -68,5 +69,5 @@
     "TM1591302|degradado|2026-12-14T09:12:10Z",
     "MO1590653|restablecido|2026-12-14T09:42:13Z"
   ],
-  "last_check_epoch": 1797268445
+  "last_check_epoch": 1797270016
 }
